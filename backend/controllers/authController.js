@@ -28,11 +28,11 @@ const cleanupUploads = (req) => {
 };
 
 const requiredByRole = {
-  user: ["name", "email", "password", "dob", "gender", "patientId", "address", "emergencyContact", "primaryDoctor", "phone"],
+  user: ["name", "email", "password", "dob", "gender", "address", "emergencyContact", "phone"],
   caregiver: ["name", "email", "password", "phone", "address"],
   doctor: ["name", "email", "password", "dob", "gender", "designation", "hospital", "specialization", "experience", "workplaceHistory", "phone", "license"],
   nurse: ["name", "email", "password", "dob", "gender", "hospital", "department", "experience", "workplaceHistory", "phone", "license"],
-  admin: ["name", "email", "password", "dob", "gender", "adminId", "organization", "phone", "roleDescription"],
+  admin: ["name", "email", "password", "dob", "gender", "organization", "phone", "roleDescription"],
 };
 
 // ── Active mock users (can log in) ───────────────────────────────────────────
@@ -62,6 +62,29 @@ const login = async (req, res) => {
     const { email, password } = req.body;
     if (!email || !password)
       return res.status(400).json({ message: "Email and password are required" });
+
+    // Prefer the database when it is connected so demo accounts use real Mongo ObjectIds.
+    if (mongoose.connection.readyState === 1) {
+      try {
+        const user = await User.findOne({ email });
+        if (user) {
+          if (!(await user.matchPassword(password)))
+            return res.status(401).json({ message: "Invalid email or password" });
+          if (user.status === "pending")
+            return res.status(403).json({ message: "pending_approval", name: user.name });
+          if (user.status === "rejected")
+            return res.status(403).json({ message: "rejected" });
+
+          const token = generateToken(user._id, user.role);
+          return res.json({
+            token,
+            user: { id: user._id, name: user.name, email: user.email, role: user.role },
+          });
+        }
+      } catch {
+        // Fall through to mock accounts if the DB lookup fails.
+      }
+    }
 
     // Always check mock users first — works regardless of DB state
     const mockActive  = mockUsers.find((u) => u.email === email && u.password === password);

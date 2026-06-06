@@ -1,21 +1,12 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { getPublicUsers } from "../services/api";
-
-const STORAGE_KEY = "nigehbaan_appointments";
+import { getPublicUsers, createAppointment, getPatientAppointments, recordPayment } from "../services/api";
 
 const MOCK_DOCTORS = [
   { _id: "mock-user-9",  name: "Dr. Ahmed Khan", specialization: "Cardiology",      hospital: "City Heart Institute" },
   { _id: "mock-user-10", name: "Dr. Sara Malik",  specialization: "General Medicine", hospital: "Metro Health Clinic"  },
 ];
-
-const PROVIDER_NAME_MAP = {
-  "mock-user-9": "Dr. Ahmed Khan",
-  "mock-user-10": "Dr. Sara Malik",
-  "mock-user-11": "Nurse Sarah",
-  "mock-user-12": "Nurse Aliya",
-};
 
 const REASONS = [
   "Regular checkup", "Follow-up visit", "Blood pressure review",
@@ -94,24 +85,20 @@ function PaymentModal({ appointment, providerName, onClose, onPaid }) {
 
     const selected = PAYMENT_OPTIONS.find((p) => p.id === method);
     const selectedBank = BANK_ACCOUNTS.find((b) => b.id === bankId);
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const paidAt = new Date().toISOString();
-    const updated = all.map((a) =>
-      a.id === appointment.id
-        ? {
-            ...a,
-            paymentStatus: "paid",
-            paymentMethod: selected?.label || method,
-            paymentReference: reference.trim() || `NGB-${Date.now()}`,
-            paymentAmount: amount,
-            paymentBank: method === "bank" ? selectedBank : null,
-            paymentProof: proof,
-            paidAt,
-          }
-        : a
-    );
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    onPaid();
+
+    recordPayment(appointment._id, {
+      method,
+      reference: reference.trim() || `NGB-${Date.now()}`,
+      amount,
+      bank: method === "bank" ? selectedBank : null,
+      proof,
+    })
+      .then(() => {
+        onPaid();
+      })
+      .catch((err) => {
+        setError(err.response?.data?.error || "Failed to record payment");
+      });
   };
 
   return (
@@ -256,77 +243,49 @@ export default function BookAppointment() {
   const [paymentMsg, setPaymentMsg] = useState("");
 
   const getProviderLabel = useCallback((appt) => {
-    const providerName = appt.providerName && appt.providerName !== "-" ? appt.providerName : null;
-    if (providerName) return providerName;
+    // For MongoDB appointments, use doctorName directly
     if (appt.doctorName) return appt.doctorName;
     if (appt.nurseName) return appt.nurseName;
 
-    const providerId = appt.providerId || appt.doctorId || appt.nurseId;
-    if (providerId && PROVIDER_NAME_MAP[providerId]) return PROVIDER_NAME_MAP[providerId];
-
-    const doctor = doctors.find((d) => (d._id || d.id) === providerId);
-    if (doctor) return doctor.name;
-
-    const nurse = nurses.find((n) => (n._id || n.id) === providerId);
-    if (nurse) return nurse.name;
-
+    // Fallback to generic labels
     if (appt.providerType === "doctor") {
-      return providerId || "Doctor";
+      return "Doctor";
     }
     if (appt.providerType === "nurse") {
-      return providerId || "Nurse";
+      return "Nurse";
     }
 
-    return providerId || "your provider";
-  }, [doctors, nurses]);
+    return "your provider";
+  }, []);
 
   const loadAppointments = useCallback((u) => {
-    try {
-      const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      const pid = u.id || u._id;
-      const mine = all.filter((a) => a.patientId === pid);
-      const normalized = mine.map((appt) => {
-        const providerId = appt.providerId || appt.doctorId || appt.nurseId;
-        const providerName = getProviderLabel({ ...appt, providerId });
-        if ((!appt.providerName || appt.providerName === "-" || appt.providerName === providerId) && providerName) {
-          return { ...appt, providerName };
+    if (!u) return;
+    getPatientAppointments()
+      .then((response) => {
+        const appointments = response.data?.appointments || [];
+        const sorted = appointments.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        setMyAppointments(sorted);
+
+        const latestConfirmed = sorted
+          .filter((a) => a.status === "confirmed" && a.confirmedAt)
+          .reduce((best, current) => {
+            if (!best) return current;
+            return new Date(current.confirmedAt) > new Date(best.confirmedAt) ? current : best;
+          }, null);
+
+        if (latestConfirmed) {
+          setNotification(
+            `Your appointment with ${latestConfirmed.doctorName} has been confirmed for ${fmtDate(latestConfirmed.timeSlot?.date)} at ${latestConfirmed.timeSlot?.time}.`
+          );
+        } else {
+          setNotification("");
         }
-        return appt;
+      })
+      .catch((err) => {
+        console.error("Error loading appointments:", err);
+        setMyAppointments([]);
       });
-      const sorted = normalized.sort((a, b) => new Date(b.requestedAt) - new Date(a.requestedAt));
-      setMyAppointments(sorted);
-
-      const latestConfirmed = sorted
-        .filter((a) => a.status === "confirmed" && a.confirmedAt)
-        .reduce((best, current) => {
-          if (!best) return current;
-          return new Date(current.confirmedAt) > new Date(best.confirmedAt) ? current : best;
-        }, null);
-
-      if (latestConfirmed) {
-        setNotification(
-          `Your appointment with ${getProviderLabel(latestConfirmed)} has been confirmed for ${fmtDate(latestConfirmed.timeSlot?.date)} at ${latestConfirmed.timeSlot?.time}.`
-        );
-      } else {
-        setNotification("");
-      }
-
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      const updated = saved.map((appt) => {
-        if (appt.patientId !== pid) return appt;
-        const providerId = appt.providerId || appt.doctorId || appt.nurseId;
-        const providerName = getProviderLabel({ ...appt, providerId });
-        if ((!appt.providerName || appt.providerName === "-" || appt.providerName === providerId) && providerName) {
-          return { ...appt, providerName };
-        }
-        return appt;
-      });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      setMyAppointments([]);
-      setNotification("");
-    }
-  }, [getProviderLabel]);
+  }, []);
 
   useEffect(() => {
     const raw = localStorage.getItem("user");
@@ -367,39 +326,30 @@ export default function BookAppointment() {
     if (recipientType === "nurse" && !nurseId)   { setError("Please select a nurse."); return; }
     if (!reason)   { setError("Please select a reason for the appointment."); return; }
     setError("");
+    
     const provider = recipientType === "doctor"
       ? doctors.find((d) => (d._id || d.id) === doctorId)
       : nurses.find((n) => (n._id || n.id) === nurseId);
 
-    const appt = {
-      id:           `appt-${Date.now()}`,
-      patientId:    patient.id || patient._id,
-      patientName:  patient.name,
-      providerType: recipientType, // 'doctor' or 'nurse'
-      providerId:   provider?._id || provider?.id || (recipientType === "doctor" ? doctorId : nurseId),
-      providerName: provider?.name || "-",
-      providerSpecialization: provider?.specialization || provider?.designation || "",
-      doctorId:     recipientType === "doctor" ? (provider?._id || provider?.id || doctorId) : "",
-      nurseId:      recipientType === "nurse"  ? (provider?._id || provider?.id || nurseId) : "",
-      reason:       reason === "Other" ? customReason : reason,
-      preferredDate,
-      notes,
-      status:       "pending",
-      requestedAt:  new Date().toISOString(),
-      timeSlot:     null,
-      doctorNote:   "",
-      paymentStatus: "unpaid",
-      paymentAmount: getAppointmentFee(recipientType),
-      paymentMethod: "",
-      paymentReference: "",
-      paidAt: "",
-    };
+    const providerId = provider?._id || provider?.id || (recipientType === "doctor" ? doctorId : nurseId);
 
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([appt, ...all]));
-    loadAppointments(patient);
-    setSubmittedProviderName(appt.providerName || "");
-    setSubmitted(true);
+    createAppointment({
+      doctorId: providerId,
+      reason: reason === "Other" ? customReason : reason,
+      preferredDate: preferredDate || null,
+      patientNote: notes,
+      providerType: recipientType,
+    })
+      .then(() => {
+        setSubmittedProviderName(provider?.name || providerId);
+        setSubmitted(true);
+        setTimeout(() => {
+          loadAppointments(patient);
+        }, 1000);
+      })
+      .catch((err) => {
+        setError(err.response?.data?.error || "Failed to create appointment. Please try again.");
+      });
   };
 
   const handlePaid = () => {

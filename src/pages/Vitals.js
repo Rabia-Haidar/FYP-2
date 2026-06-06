@@ -6,6 +6,15 @@ import { getLatestFallback, getHistoryFallback } from "../utils/mockHealth";
 
 const PRESCRIPTION_KEY = "doctorPrescriptions";
 
+const DEMO_ID_BY_EMAIL = {
+  "amna.javed@example.com": "mock-user-1",
+  "abdul.rehman@example.com": "mock-user-2",
+  "fatima.malik@example.com": "mock-user-3",
+  "mohsin.riaz@example.com": "mock-user-4",
+  "nadia.hassan@example.com": "mock-user-5",
+  "tariq.mahmood@example.com": "mock-user-6",
+};
+
 const MOCK_PRESCRIPTIONS = {
   "mock-user-1": [
     { id: "rx-m1-1", doctorName: "Dr. Ahmed Khan", date: "2026-04-20", duration: "1 month", remarks: "Monitor BP weekly. Avoid salty food.",
@@ -76,12 +85,13 @@ export default function Vitals() {
     // Load prescriptions
     try {
       const uid = u.id || u._id || "";
+      const demoUid = DEMO_ID_BY_EMAIL[u.email] || uid;
       const all = JSON.parse(localStorage.getItem(PRESCRIPTION_KEY) || "[]");
-      const mine = all.filter((rx) => rx.patientId === uid);
+      const mine = all.filter((rx) => rx.patientId === uid || rx.patientId === demoUid);
       if (mine.length > 0) {
         setPrescriptions(mine.sort((a, b) => new Date(b.date) - new Date(a.date)));
       } else {
-        setPrescriptions(MOCK_PRESCRIPTIONS[uid] || []);
+        setPrescriptions(MOCK_PRESCRIPTIONS[demoUid] || []);
       }
     } catch { setPrescriptions([]); }
 

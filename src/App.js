@@ -38,6 +38,7 @@ import Terms from "./pages/Terms";
 import AdminRegistrations from "./pages/AdminRegistrations";
 import AdminFAQ from "./pages/AdminFAQ";
 import AdminComplaints from "./pages/AdminComplaints";
+import AdminContactMessages from "./pages/AdminContactMessages";
 import SubmitComplaint from "./pages/SubmitComplaint";
 import MyComplaints from "./pages/MyComplaints";
 import AskQuestion from "./pages/AskQuestion";
@@ -85,6 +86,7 @@ function App() {
         <Route path="/admin-registrations" element={<AdminRegistrations />} />
         <Route path="/admin-faq" element={<AdminFAQ />} />
         <Route path="/admin-complaints" element={<AdminComplaints />} />
+        <Route path="/admin-contact-messages" element={<AdminContactMessages />} />
         <Route path="/submit-complaint" element={<SubmitComplaint />} />
         <Route path="/my-complaints" element={<MyComplaints />} />
         <Route path="/ask-question" element={<AskQuestion />} />

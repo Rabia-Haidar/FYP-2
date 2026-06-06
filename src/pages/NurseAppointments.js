@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
-
-const STORAGE_KEY = "nigehbaan_appointments";
+import { getNurseAppointments, confirmAppointment, cancelAppointment } from "../services/api";
 
 const TIME_SLOTS = [
   "9:00 AM","9:30 AM","10:00 AM","10:30 AM","11:00 AM","11:30 AM",
@@ -15,21 +14,27 @@ function ConfirmModal({ appt, onClose, onConfirmed }) {
   const [time, setTime]   = useState("");
   const [note, setNote]   = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const handleConfirm = () => {
     if (!date) { setError("Please select a date."); return; }
     if (!time) { setError("Please select a time slot."); return; }
     setError("");
 
-    const dayName = new Date(date).toLocaleDateString("en-US", { weekday: "long" });
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const updated = all.map((a) =>
-      a.id === appt.id
-        ? { ...a, status: "confirmed", timeSlot: { date, day: dayName, time }, doctorNote: note, confirmedAt: new Date().toISOString() }
-        : a
-    );
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    onConfirmed();
+    setLoading(true);
+    confirmAppointment(appt._id, {
+      date,
+      time,
+      doctorNote: note,
+    })
+      .then(() => {
+        setLoading(false);
+        onConfirmed();
+      })
+      .catch((err) => {
+        setLoading(false);
+        setError(err.response?.data?.error || "Failed to accept appointment");
+      });
   };
 
   return (
@@ -82,8 +87,8 @@ function ConfirmModal({ appt, onClose, onConfirmed }) {
           <button onClick={onClose} className="flex-1 rounded-2xl bg-slate-100 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-200">
             Cancel
           </button>
-          <button onClick={handleConfirm} className="flex-1 rounded-2xl bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700">
-            Accept Appointment
+          <button onClick={handleConfirm} disabled={loading} className="flex-1 rounded-2xl bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300">
+            {loading ? "Accepting..." : "Accept Appointment"}
           </button>
         </div>
       </div>
@@ -99,10 +104,15 @@ export default function NurseAppointments() {
   const [confirmingAppt, setConfirmingAppt] = useState(null);
   const [successMsg, setSuccessMsg]   = useState("");
 
-  const loadAppointments = useCallback((n) => {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const mine = all.filter((a) => a.providerType === 'nurse' && a.providerId === (n?.id || n?._id));
-    setAppointments(mine);
+  const loadAppointments = useCallback(() => {
+    getNurseAppointments()
+      .then((response) => {
+        setAppointments(response.data?.appointments || []);
+      })
+      .catch((err) => {
+        console.error("Error loading nurse appointments:", err);
+        setAppointments([]);
+      });
   }, []);
 
   useEffect(() => {
@@ -112,24 +122,30 @@ export default function NurseAppointments() {
       const u = JSON.parse(raw);
       if (u.role !== "nurse") { navigate("/login"); return; }
       setNurse(u);
-      loadAppointments(u);
     } catch { navigate("/login"); }
-  }, [navigate, loadAppointments]);
+  }, [navigate]);
+
+  useEffect(() => {
+    if (nurse) {
+      loadAppointments();
+    }
+  }, [nurse, loadAppointments]);
 
   const handleConfirmed = () => {
     setConfirmingAppt(null);
     setSuccessMsg("Appointment accepted and patient has been notified.");
     setTimeout(() => setSuccessMsg(""), 4000);
-    loadAppointments(nurse);
+    loadAppointments();
   };
 
   const handleCancel = (apptId) => {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const updated = all.map((a) =>
-      a.id === apptId ? { ...a, status: "cancelled", cancelledAt: new Date().toISOString() } : a
-    );
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    loadAppointments(nurse);
+    cancelAppointment(apptId)
+      .then(() => {
+        loadAppointments();
+      })
+      .catch((err) => {
+        console.error("Error cancelling appointment:", err);
+      });
   };
 
   const filtered = appointments.filter((a) => {
@@ -205,7 +221,7 @@ export default function NurseAppointments() {
           ) : (
             <div className="space-y-4">
               {filtered.map((appt) => (
-                <div key={appt.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                <div key={appt._id} className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div className="flex items-start gap-4">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-100 text-sm font-bold text-cyan-700">
@@ -229,7 +245,7 @@ export default function NurseAppointments() {
                             {appt.paymentStatus === "paid" ? "Paid" : "Unpaid"}
                           </span>
                           <span className="text-xs text-slate-400">
-                            Requested {fmtDate(appt.requestedAt)}
+                            Requested {fmtDate(appt.createdAt)}
                           </span>
                           {appt.preferredDate && (
                             <span className="text-xs text-slate-400">
@@ -284,7 +300,7 @@ export default function NurseAppointments() {
                           className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 transition">
                           Accept & Set Time
                         </button>
-                        <button onClick={() => handleCancel(appt.id)}
+                        <button onClick={() => handleCancel(appt._id)}
                           className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition">
                           Cancel
                         </button>

@@ -1,18 +1,22 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
-
-const STORAGE_KEY = "nigehbaan_appointments";
+import { getDoctorAppointments } from "../services/api";
 
 function DoctorDashboard() {
   const navigate = useNavigate();
   const [doctor, setDoctor] = useState(null);
   const [pendingCount, setPendingCount] = useState(0);
 
-  const loadPendingCount = useCallback((doc) => {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const count = all.filter((a) => a.doctorId === (doc?.id || doc?._id) && a.status === "pending").length;
-    setPendingCount(count);
+  const loadPendingCount = useCallback(() => {
+    getDoctorAppointments("pending")
+      .then((response) => {
+        setPendingCount(response.data?.appointments?.length || 0);
+      })
+      .catch((err) => {
+        console.error("Error loading pending appointments:", err);
+        setPendingCount(0);
+      });
   }, []);
 
   useEffect(() => {
@@ -25,7 +29,7 @@ function DoctorDashboard() {
         return;
       }
       setDoctor(u);
-      loadPendingCount(u);
+      loadPendingCount();
     } catch { navigate("/login"); }
   }, [navigate, loadPendingCount]);
 

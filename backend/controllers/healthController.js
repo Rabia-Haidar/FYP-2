@@ -1,4 +1,51 @@
 const HealthData = require("../models/HealthData");
+const User = require("../models/User");
+
+const demoUserEmailsById = {
+  "mock-user-1": "amna.javed@example.com",
+  "mock-user-2": "abdul.rehman@example.com",
+  "mock-user-3": "fatima.malik@example.com",
+  "mock-user-4": "mohsin.riaz@example.com",
+  "mock-user-5": "nadia.hassan@example.com",
+  "mock-user-6": "tariq.mahmood@example.com",
+  "mock-user-7": "ayesha.khan@example.com",
+  "mock-user-8": "bilal.siddiqui@example.com",
+  "mock-user-9": "doctor@example.com",
+  "mock-user-10": "sara.malik@example.com",
+  "mock-user-11": "nurse@example.com",
+  "mock-user-12": "aliya.nurse@example.com",
+  "mock-user-13": "admin@example.com",
+};
+
+const demoUserIdsByEmail = Object.fromEntries(
+  Object.entries(demoUserEmailsById).map(([id, email]) => [email, id])
+);
+
+const isStrictObjectId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ""));
+
+const getDemoIdForUser = async (id, email) => {
+  if (email && demoUserIdsByEmail[email]) return demoUserIdsByEmail[email];
+  if (!isStrictObjectId(id)) return String(id || "");
+
+  const user = await User.findById(id).select("email").lean();
+  return user?.email ? demoUserIdsByEmail[user.email] || String(id) : String(id);
+};
+
+const resolveMongoUserId = async (id) => {
+  if (!id) return null;
+  if (isStrictObjectId(id)) return id;
+
+  const demoEmail = demoUserEmailsById[id];
+  if (!demoEmail) return id;
+
+  const user = await User.findOne({ email: demoEmail }).select("_id").lean();
+  return user?._id || id;
+};
+
+const getMockHealthRecords = (demoId) =>
+  mockHealthData
+    .filter((h) => h.userId === String(demoId))
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
 // Helper – create a date N days ago
 const daysAgo = (n, h = 9) => {
@@ -66,13 +113,14 @@ const mockHealthData = [
 const getHealthData = async (req, res) => {
   try {
     const userId = req.user.userId;
+    const demoId = await getDemoIdForUser(userId, req.user.email);
     const { limit = 50, skip = 0 } = req.query;
     let healthData = [];
     try {
       healthData = await HealthData.find({ userId }).sort({ createdAt: -1 }).limit(parseInt(limit)).skip(parseInt(skip));
-      if (healthData.length === 0) healthData = mockHealthData.filter((h) => h.userId === String(userId));
+      if (healthData.length === 0) healthData = getMockHealthRecords(demoId);
     } catch {
-      healthData = mockHealthData.filter((h) => h.userId === String(userId));
+      healthData = getMockHealthRecords(demoId);
     }
     res.json({ data: healthData, total: healthData.length, limit: parseInt(limit), skip: parseInt(skip) });
   } catch (error) {
@@ -95,10 +143,12 @@ const createHealthData = async (req, res) => {
     const ownerId = (requesterRole === "nurse" || requesterRole === "doctor") && patientId
       ? patientId
       : requesterId;
+    const resolvedOwnerId = await resolveMongoUserId(ownerId);
+    const resolvedRequesterId = await resolveMongoUserId(requesterId);
 
     const record = {
-      userId: String(ownerId),
-      recordedBy: String(requesterId),
+      userId: resolvedOwnerId,
+      recordedBy: resolvedRequesterId,
       recordedAt: recordedAt ? new Date(recordedAt) : new Date(),
       heartRate, bloodPressure, temperature, bloodOxygen,
       bloodGlucose, weight, respiratoryRate, steps, medication, notes,
@@ -123,15 +173,14 @@ const createHealthData = async (req, res) => {
 const getLatestHealthData = async (req, res) => {
   try {
     const userId = req.user.userId;
+    const demoId = await getDemoIdForUser(userId, req.user.email);
     let latestData = null;
     try {
       latestData = await HealthData.findOne({ userId }).sort({ createdAt: -1 });
     } catch { /* fall through */ }
 
     if (!latestData) {
-      const records = mockHealthData
-        .filter((h) => h.userId === String(userId))
-        .sort((a, b) => b.createdAt - a.createdAt);
+      const records = getMockHealthRecords(demoId);
       return res.json({ data: records[0] || null });
     }
     res.json({ data: latestData });
@@ -143,16 +192,20 @@ const getLatestHealthData = async (req, res) => {
 const getHealthHistory = async (req, res) => {
   try {
     const userId = req.user.userId;
+    const demoId = await getDemoIdForUser(userId, req.user.email);
     const { limit = 20, skip = 0 } = req.query;
     let records = [];
     let total = 0;
     try {
       total = await HealthData.countDocuments({ userId });
       records = await HealthData.find({ userId }).sort({ createdAt: -1 }).limit(parseInt(limit)).skip(parseInt(skip));
+      if (total === 0) {
+        const all = getMockHealthRecords(demoId);
+        total = all.length;
+        records = all.slice(parseInt(skip), parseInt(skip) + parseInt(limit));
+      }
     } catch {
-      const all = mockHealthData
-        .filter((h) => h.userId === String(userId))
-        .sort((a, b) => b.createdAt - a.createdAt);
+      const all = getMockHealthRecords(demoId);
       total = all.length;
       records = all.slice(parseInt(skip), parseInt(skip) + parseInt(limit));
     }
@@ -166,16 +219,21 @@ const getHealthHistory = async (req, res) => {
 const getPatientHealthData = async (req, res) => {
   try {
     const { patientId } = req.params;
+    const resolvedPatientId = await resolveMongoUserId(patientId);
+    const demoId = await getDemoIdForUser(resolvedPatientId);
     const { limit = 20, skip = 0 } = req.query;
     let records = [];
     let total = 0;
     try {
-      total = await HealthData.countDocuments({ userId: patientId });
-      records = await HealthData.find({ userId: patientId }).sort({ createdAt: -1 }).limit(parseInt(limit)).skip(parseInt(skip));
+      total = await HealthData.countDocuments({ userId: resolvedPatientId });
+      records = await HealthData.find({ userId: resolvedPatientId }).sort({ createdAt: -1 }).limit(parseInt(limit)).skip(parseInt(skip));
+      if (total === 0) {
+        const all = getMockHealthRecords(demoId);
+        total = all.length;
+        records = all.slice(parseInt(skip), parseInt(skip) + parseInt(limit));
+      }
     } catch {
-      const all = mockHealthData
-        .filter((h) => h.userId === patientId)
-        .sort((a, b) => b.createdAt - a.createdAt);
+      const all = getMockHealthRecords(demoId);
       total = all.length;
       records = all.slice(parseInt(skip), parseInt(skip) + parseInt(limit));
     }

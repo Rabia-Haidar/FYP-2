@@ -154,6 +154,7 @@ function Navbar() {
       <Link to="/admin-registrations" className={`${navLink} ${isActive("/admin-registrations") ? active : inactive}`}>Registrations</Link>
       <Link to="/admin-faq"        className={`${navLink} ${isActive("/admin-faq")        ? active : inactive}`}>FAQ Answers</Link>
       <Link to="/admin-complaints" className={`${navLink} ${isActive("/admin-complaints") ? active : inactive}`}>Complaints</Link>
+      <Link to="/admin-contact-messages" className={`${navLink} ${isActive("/admin-contact-messages") ? active : inactive}`}>Contact</Link>
     </>
   );
 
@@ -331,6 +332,7 @@ function Navbar() {
                 <Link to="/admin-registrations" className={`${navLink} ${isActive("/admin-registrations") ? active : inactive}`}>Registrations</Link>
                 <Link to="/admin-faq"        className={`${navLink} ${inactive}`}>FAQ Answers</Link>
                 <Link to="/admin-complaints" className={`${navLink} ${inactive}`}>Complaints</Link>
+                <Link to="/admin-contact-messages" className={`${navLink} ${inactive}`}>Contact Messages</Link>
               </>
             )}
             {user && !isPatient && !isDoctor && !isNurse && !isAdmin && (

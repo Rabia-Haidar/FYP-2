@@ -13,6 +13,8 @@ const healthRoutes = require("./routes/healthRoutes");
 const alertRoutes = require("./routes/alertRoutes");
 const planRoutes = require("./routes/planRoutes");
 const chatRoutes = require("./routes/chatRoutes");
+const appointmentRoutes = require("./routes/appointmentRoutes");
+const contactRoutes = require("./routes/contactRoutes");
 
 const app = express();
 const server = http.createServer(app);
@@ -49,6 +51,14 @@ const io = new Server(server, {
 io.on("connection", (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
+  // Join user to their notification room
+  socket.on("joinUserRoom", (data) => {
+    const { userId, role } = data;
+    const room = `${role}_${userId}`;
+    socket.join(room);
+    console.log(`User ${userId} joined room: ${room}`);
+  });
+
   socket.on("disconnect", () => {
     console.log(`Socket disconnected: ${socket.id}`);
   });
@@ -82,6 +92,8 @@ app.use("/api/health", healthRoutes);
 app.use("/api/alerts", alertRoutes);
 app.use("/api/plans", planRoutes);
 app.use("/api/chat", chatRoutes);
+app.use("/api/appointments", appointmentRoutes);
+app.use("/api/contact", contactRoutes);
 
 // Root endpoint
 app.get("/", (req, res) => {

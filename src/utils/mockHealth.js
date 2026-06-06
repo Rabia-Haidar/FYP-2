@@ -42,7 +42,7 @@ const EMAIL_TO_ID = {
 };
 
 export function getLatestFallback(user) {
-  const uid = user?.id || user?._id || EMAIL_TO_ID[user?.email];
+  const uid = EMAIL_TO_ID[user?.email] || user?.id || user?._id;
   if (!uid) return null;
   const records = MOCK_HEALTH_RECORDS.filter((r) => r.userId === uid);
   if (!records.length) return null;
@@ -52,7 +52,7 @@ export function getLatestFallback(user) {
 }
 
 export function getHistoryFallback(user) {
-  const uid = user?.id || user?._id || EMAIL_TO_ID[user?.email];
+  const uid = EMAIL_TO_ID[user?.email] || user?.id || user?._id;
   if (!uid) return [];
   return MOCK_HEALTH_RECORDS
     .filter((r) => r.userId === uid)

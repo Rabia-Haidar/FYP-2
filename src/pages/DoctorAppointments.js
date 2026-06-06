@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
-
-const STORAGE_KEY = "nigehbaan_appointments";
+import { getDoctorAppointments, confirmAppointment, cancelAppointment } from "../services/api";
 
 const TIME_SLOTS = [
   "9:00 AM","9:30 AM","10:00 AM","10:30 AM","11:00 AM","11:30 AM",
@@ -15,21 +14,27 @@ function ConfirmModal({ appt, onClose, onConfirmed }) {
   const [time, setTime]   = useState("");
   const [note, setNote]   = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const handleConfirm = () => {
     if (!date) { setError("Please select a date."); return; }
     if (!time) { setError("Please select a time slot."); return; }
     setError("");
+    setLoading(true);
 
-    const dayName = new Date(date).toLocaleDateString("en-US", { weekday: "long" });
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const updated = all.map((a) =>
-      a.id === appt.id
-        ? { ...a, status: "confirmed", timeSlot: { date, day: dayName, time }, doctorNote: note, confirmedAt: new Date().toISOString() }
-        : a
-    );
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    onConfirmed();
+    confirmAppointment(appt._id, {
+      date,
+      time,
+      doctorNote: note,
+    })
+      .then(() => {
+        setLoading(false);
+        onConfirmed();
+      })
+      .catch((err) => {
+        setLoading(false);
+        setError(err.response?.data?.error || "Failed to confirm appointment");
+      });
   };
 
   return (
@@ -99,10 +104,16 @@ export default function DoctorAppointments() {
   const [confirmingAppt, setConfirmingAppt] = useState(null);
   const [successMsg, setSuccessMsg]   = useState("");
 
-  const loadAppointments = useCallback((doc) => {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const mine = all.filter((a) => a.doctorId === (doc?.id || doc?._id));
-    setAppointments(mine);
+  const loadAppointments = useCallback(() => {
+    getDoctorAppointments()
+      .then((response) => {
+        const appointments = response.data?.appointments || [];
+        setAppointments(appointments);
+      })
+      .catch((err) => {
+        console.error("Error loading appointments:", err);
+        setAppointments([]);
+      });
   }, []);
 
   useEffect(() => {
@@ -112,24 +123,30 @@ export default function DoctorAppointments() {
       const u = JSON.parse(raw);
       if (u.role !== "doctor") { navigate("/login"); return; }
       setDoctor(u);
-      loadAppointments(u);
     } catch { navigate("/login"); }
-  }, [navigate, loadAppointments]);
+  }, [navigate]);
+
+  useEffect(() => {
+    if (doctor) {
+      loadAppointments();
+    }
+  }, [doctor, loadAppointments]);
 
   const handleConfirmed = () => {
     setConfirmingAppt(null);
     setSuccessMsg("Appointment confirmed and patient has been notified.");
     setTimeout(() => setSuccessMsg(""), 4000);
-    loadAppointments(doctor);
+    loadAppointments();
   };
 
   const handleCancel = (apptId) => {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const updated = all.map((a) =>
-      a.id === apptId ? { ...a, status: "cancelled", cancelledAt: new Date().toISOString() } : a
-    );
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    loadAppointments(doctor);
+    cancelAppointment(apptId)
+      .then(() => {
+        loadAppointments();
+      })
+      .catch((err) => {
+        console.error("Error cancelling appointment:", err);
+      });
   };
 
   const filtered = appointments.filter((a) => {
@@ -205,7 +222,7 @@ export default function DoctorAppointments() {
           ) : (
             <div className="space-y-4">
               {filtered.map((appt) => (
-                <div key={appt.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                <div key={appt._id} className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div className="flex items-start gap-4">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-100 text-sm font-bold text-cyan-700">
@@ -284,7 +301,7 @@ export default function DoctorAppointments() {
                           className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 transition">
                           Confirm & Set Time
                         </button>
-                        <button onClick={() => handleCancel(appt.id)}
+                        <button onClick={() => handleCancel(appt._id)}
                           className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition">
                           Cancel
                         </button>

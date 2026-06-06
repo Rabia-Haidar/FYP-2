@@ -166,6 +166,15 @@ function AdminPanel() {
               <p className="mt-1 text-sm text-teal-100">Show, update or delete doctors, nurses and patients.</p>
             </button>
 
+            <button
+              onClick={() => navigate("/admin-contact-messages")}
+              className="w-full rounded-3xl bg-cyan-600 p-6 text-left shadow-sm ring-1 ring-cyan-600 transition hover:bg-cyan-700"
+            >
+              <p className="text-xs font-semibold uppercase tracking-[0.35em] text-cyan-100">Inbox</p>
+              <p className="mt-1 text-lg font-semibold text-white">Contact Messages</p>
+              <p className="mt-1 text-sm text-cyan-100">Read messages sent from the public contact page.</p>
+            </button>
+
             {/* Account info */}
             <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-200 text-sm text-slate-600 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-[0.3em] text-slate-400">Account Info</p>

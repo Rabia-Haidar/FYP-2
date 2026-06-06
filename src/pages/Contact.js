@@ -1,18 +1,41 @@
 import React, { useState } from "react";
 import Navbar from "../components/Navbar";
+import { createContactMessage } from "../services/api";
 
 function Contact() {
   const [submitted, setSubmitted] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", message: "" });
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitted(true);
+    setError("");
+
+    if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
+      setError("Please enter your name, email, and message.");
+      return;
+    }
+
+    try {
+      setSending(true);
+      await createContactMessage({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        message: form.message.trim(),
+      });
+      setSubmitted(true);
+      setForm({ name: "", email: "", message: "" });
+    } catch (err) {
+      setError(err.response?.data?.message || "Unable to send your message. Please try again.");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -43,12 +66,17 @@ function Contact() {
             <h2 className="text-2xl font-semibold text-slate-900">Send a message</h2>
             {submitted ? (
               <div className="mt-6 rounded-3xl bg-emerald-50 border border-emerald-200 p-6 text-sm text-emerald-700">
-                Thank you! Your message has been received. We will respond shortly.
+                Thank you! Your message has been sent to the admin team.
               </div>
             ) : (
               <form className="mt-6 space-y-5" onSubmit={handleSubmit}>
+                {error && (
+                  <div className="rounded-3xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                    {error}
+                  </div>
+                )}
                 <div>
-                  <label className="text-sm font-medium text-slate-700">Name</label>
+                  <label className="text-sm font-medium text-slate-700">Name <span className="text-rose-500">*</span></label>
                   <input
                     name="name"
                     value={form.name}
@@ -59,7 +87,7 @@ function Contact() {
                   />
                 </div>
                 <div>
-                  <label className="text-sm font-medium text-slate-700">Email</label>
+                  <label className="text-sm font-medium text-slate-700">Email <span className="text-rose-500">*</span></label>
                   <input
                     name="email"
                     value={form.email}
@@ -70,7 +98,7 @@ function Contact() {
                   />
                 </div>
                 <div>
-                  <label className="text-sm font-medium text-slate-700">Message</label>
+                  <label className="text-sm font-medium text-slate-700">Message <span className="text-rose-500">*</span></label>
                   <textarea
                     name="message"
                     value={form.message}
@@ -80,8 +108,11 @@ function Contact() {
                     placeholder="Tell us how we can help."
                   />
                 </div>
-                <button className="w-full rounded-3xl bg-teal-600 px-6 py-4 text-sm font-semibold text-white transition hover:bg-teal-700">
-                  Send Message
+                <button
+                  disabled={sending}
+                  className="w-full rounded-3xl bg-teal-600 px-6 py-4 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-teal-300"
+                >
+                  {sending ? "Sending..." : "Send Message"}
                 </button>
               </form>
             )}

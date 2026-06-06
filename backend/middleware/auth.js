@@ -1,6 +1,31 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
+const demoUserEmailsById = {
+  "mock-user-1": "amna.javed@example.com",
+  "mock-user-2": "abdul.rehman@example.com",
+  "mock-user-3": "fatima.malik@example.com",
+  "mock-user-4": "mohsin.riaz@example.com",
+  "mock-user-5": "nadia.hassan@example.com",
+  "mock-user-6": "tariq.mahmood@example.com",
+  "mock-user-7": "ayesha.khan@example.com",
+  "mock-user-8": "bilal.siddiqui@example.com",
+  "mock-user-9": "doctor@example.com",
+  "mock-user-10": "sara.malik@example.com",
+  "mock-user-11": "nurse@example.com",
+  "mock-user-12": "aliya.nurse@example.com",
+  "mock-user-13": "admin@example.com",
+};
+
+const buildReqUser = (user) => ({
+  userId: user._id,
+  email: user.email,
+  name: user.name,
+  role: user.role,
+});
+
+const isStrictObjectId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ""));
+
 const authenticateToken = (req, res, next) => {
   const authHeader = req.headers["authorization"];
   const token = authHeader && authHeader.split(" ")[1];
@@ -15,14 +40,16 @@ const authenticateToken = (req, res, next) => {
     }
 
     try {
-      const user = await User.findById(decoded.userId).select("-password");
+      const userId = decoded.userId;
+      const demoEmail = demoUserEmailsById[userId];
+      const user = isStrictObjectId(userId)
+        ? await User.findById(userId).select("-password")
+        : demoEmail
+          ? await User.findOne({ email: demoEmail }).select("-password")
+          : null;
+
       if (user) {
-        req.user = {
-          userId: user._id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-        };
+        req.user = buildReqUser(user);
         return next();
       }
       // User not found in DB but token is valid — use JWT-encoded values (mock mode)

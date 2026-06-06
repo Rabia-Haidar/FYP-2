@@ -40,3 +40,26 @@ export const updateUser = (userId, data) => API.put(`/auth/${userId}`, data);
 export const getAllHealthRecords = (limit = 100, skip = 0) =>
   API.get("/health/all-records", { params: { limit, skip } });
 export const sendChatMessage = (messages) => API.post("/chat", { messages });
+export const createContactMessage = (data) => API.post("/contact", data);
+export const getContactMessages = (status) => API.get("/contact", { params: { status } });
+export const updateContactMessage = (messageId, data) => API.put(`/contact/${messageId}`, data);
+export const deleteContactMessage = (messageId) => API.delete(`/contact/${messageId}`);
+
+// Appointment APIs
+export const createAppointment = (data) => API.post("/appointments", data);
+export const getPatientAppointments = (status) => 
+  API.get("/appointments/patient", { params: { status } });
+export const getDoctorAppointments = (status) => 
+  API.get("/appointments/doctor", { params: { status } });
+export const getNurseAppointments = (status) => 
+  API.get("/appointments/nurse", { params: { status } });
+export const getAppointment = (appointmentId) => 
+  API.get(`/appointments/${appointmentId}`);
+export const confirmAppointment = (appointmentId, data) => 
+  API.put(`/appointments/${appointmentId}/confirm`, data);
+export const rejectAppointment = (appointmentId) => 
+  API.put(`/appointments/${appointmentId}/reject`);
+export const cancelAppointment = (appointmentId) => 
+  API.put(`/appointments/${appointmentId}/cancel`);
+export const recordPayment = (appointmentId, data) => 
+  API.post(`/appointments/${appointmentId}/payment`, data);
